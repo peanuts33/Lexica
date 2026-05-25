@@ -9,6 +9,7 @@ final class Word {
     var statusRaw: String
     var lastResultRaw: String?
     var lastReviewedAt: Date?
+    var createdAt: Date = Date()
     var sheet: WordSheet?
 
     init(english: String, japanese: String, status: LearningStatus = .unlearned, sheet: WordSheet? = nil) {
@@ -18,6 +19,7 @@ final class Word {
         self.statusRaw = status.rawValue
         self.lastResultRaw = nil
         self.lastReviewedAt = nil
+        self.createdAt = Date()
         self.sheet = sheet
     }
 

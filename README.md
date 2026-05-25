@@ -52,23 +52,53 @@ xcodebuild -project Lexica.xcodeproj -scheme Lexica \
 シートピッカーで各シート右の `⋯` メニュー → **更新** で再 pull（手動同期）。
 既存の単語の学習履歴は維持されたまま、意味の差分と新規単語のみ反映される。
 
+### 5. Share Extension で単語を直接追加
+
+Safari / ニュース / Kindle 等で読んでいる時に分からない英単語を選択 → **共有メニュー** → **Lexica** で、その場で単語を追加できます。
+
+- 英語: 選択したテキストが自動で入る（編集可）
+- シート: 追加先を選択（前回選んだシートがデフォルト）
+- 日本語: **「翻訳する」** ボタンで Apple オンデバイス翻訳が下書きを生成 (iOS 18+)、**「辞書で見る」** ボタンで iOS 標準辞書を参照可
+- **保存** タップで本体アプリに追加
+
+#### 初回セットアップ（一度だけ）
+
+`open Lexica.xcodeproj` 後、Xcode 上で以下を設定:
+
+1. **本体ターゲット**: `Lexica` を選択 → **Signing & Capabilities** タブ
+   - Team: 自分の Apple ID
+   - **`+ Capability`** → **App Groups** を追加
+   - グループ `group.com.tomoki.lexica` を作成（チェックボックスON）
+
+2. **拡張ターゲット**: `LexicaShare` を選択 → **Signing & Capabilities** タブ
+   - Team: 同じ Apple ID
+   - **App Groups** に同じ `group.com.tomoki.lexica` を選択（既存から選ぶ）
+
+3. iPhone にビルド & インストール → Safari で英単語選択 → 共有 → スクロールして "Lexica" → タップ
+
+> ⚠️ 無料 Apple Developer アカウントの場合、本体・拡張ともに 7 日でビルド期限切れ。期限後は再ビルドで延長。
+
 ## プロジェクト構成
 
 ```
 Lexica/
 ├── Lexica.xcodeproj
-├── Lexica/
-│   ├── LexicaApp.swift           # @main, ModelContainer 設定
-│   ├── RootView.swift            # ヘッダー + Tab Switcher
-│   ├── Models/                   # SwiftData モデルと共有状態
-│   ├── Services/                 # CSV パーサー / 同期 / TTS
+├── Lexica/                              # 本体アプリ
+│   ├── LexicaApp.swift
+│   ├── RootView.swift
+│   ├── Lexica.entitlements              # App Group
+│   ├── Models/                          # SwiftData + 共有ヘルパー
+│   ├── Services/
 │   ├── Features/
-│   │   ├── SheetPicker/          # シート選択・追加
-│   │   ├── Learning/             # 学習フロー
-│   │   └── WordList/             # 単語一覧
-│   ├── Theme/                    # 色・フォント・共通バッジ
+│   ├── Theme/
 │   └── Assets.xcassets
-└── generate_project.rb           # xcodeproj 再生成スクリプト
+├── LexicaShare/                         # Share Extension
+│   ├── ShareViewController.swift
+│   ├── ShareEntryView.swift
+│   ├── TranslationHelper.swift
+│   ├── Info.plist
+│   └── LexicaShare.entitlements
+└── generate_project.rb                  # xcodeproj 再生成スクリプト
 ```
 
 ## .xcodeproj の再生成

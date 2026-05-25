@@ -13,6 +13,7 @@ struct SheetPickerView: View {
     @State private var renameText: String = ""
     @State private var syncingIDs: Set<UUID> = []
     @State private var syncError: String?
+    @State private var syncMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -48,6 +49,13 @@ struct SheetPickerView: View {
                         Text(syncError)
                             .font(.footnote)
                             .foregroundStyle(.red)
+                    }
+                }
+                if let syncMessage {
+                    Section {
+                        Text(syncMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -127,10 +135,12 @@ struct SheetPickerView: View {
             }
 
             Menu {
-                Button {
-                    Task { await sync(sheet) }
-                } label: {
-                    Label("更新", systemImage: "arrow.clockwise")
+                if sheet.csvURL != nil {
+                    Button {
+                        Task { await sync(sheet) }
+                    } label: {
+                        Label("更新", systemImage: "arrow.clockwise")
+                    }
                 }
                 Button {
                     renameText = sheet.name
@@ -138,10 +148,18 @@ struct SheetPickerView: View {
                 } label: {
                     Label("名前を変更", systemImage: "pencil")
                 }
+                Divider()
+                if sheet.csvURL != nil {
+                    Button(role: .destructive) {
+                        Task { await resetAndSync(sheet) }
+                    } label: {
+                        Label("全削除して再取得", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
                 Button(role: .destructive) {
                     delete(sheet)
                 } label: {
-                    Label("削除", systemImage: "trash")
+                    Label("シートを削除", systemImage: "trash")
                 }
             } label: {
                 if isSyncing {
@@ -168,11 +186,28 @@ struct SheetPickerView: View {
     @MainActor
     private func sync(_ sheet: WordSheet) async {
         syncError = nil
+        syncMessage = nil
         syncingIDs.insert(sheet.id)
         defer { syncingIDs.remove(sheet.id) }
         do {
             let service = SheetSyncService(modelContext: modelContext)
-            _ = try await service.sync(sheet)
+            let summary = try await service.sync(sheet)
+            syncMessage = "「\(sheet.name)」を同期しました(追加 \(summary.added) / 更新 \(summary.updated) / 合計 \(summary.total))"
+        } catch {
+            syncError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func resetAndSync(_ sheet: WordSheet) async {
+        syncError = nil
+        syncMessage = nil
+        syncingIDs.insert(sheet.id)
+        defer { syncingIDs.remove(sheet.id) }
+        do {
+            let service = SheetSyncService(modelContext: modelContext)
+            let summary = try await service.resetAndSync(sheet)
+            syncMessage = "「\(sheet.name)」をリセットして再取得しました(\(summary.total) 語)"
         } catch {
             syncError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }

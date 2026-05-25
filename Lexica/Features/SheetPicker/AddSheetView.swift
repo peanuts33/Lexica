@@ -19,16 +19,16 @@ struct AddSheetView: View {
                 }
 
                 Section {
-                    TextField("https://docs.google.com/.../pub?output=csv", text: $urlString, axis: .vertical)
+                    TextField("https://docs.google.com/spreadsheets/d/.../edit", text: $urlString, axis: .vertical)
                         .lineLimit(2...4)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                         .font(.system(.footnote, design: .monospaced))
                 } header: {
-                    Text("公開 CSV URL")
+                    Text("Google スプレッドシート URL (任意)")
                 } footer: {
-                    Text("Google スプレッドシートで「ファイル → 共有 → ウェブに公開」を選び、形式を「カンマ区切り(.csv)」にして発行された URL を貼り付けてください。1 列目に英単語、2 列目に意味を記入したシートを想定しています。")
+                    Text("空のまま追加すると、共有メニューや単語一覧から1語ずつ追加していくシートになります。\n\nスプレッドシートから一括取り込みする場合: 1列目に英単語、2列目に意味を記入したシートのリンクを貼ってください。「ファイル → 共有 → リンクを知っている全員」に設定しておく必要があります。")
                 }
 
                 if let errorMessage {
@@ -62,8 +62,11 @@ struct AddSheetView: View {
     }
 
     private var canSubmit: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty &&
-        URL(string: urlString.trimmingCharacters(in: .whitespaces)) != nil
+        let trimmedName = name.trimmingCharacters(in: .whitespaces)
+        let trimmedURL = urlString.trimmingCharacters(in: .whitespaces)
+        guard !trimmedName.isEmpty else { return false }
+        if trimmedURL.isEmpty { return true }
+        return URL(string: trimmedURL) != nil
     }
 
     @MainActor
@@ -77,6 +80,12 @@ struct AddSheetView: View {
 
         let sheet = WordSheet(name: trimmedName, csvURLString: trimmedURL)
         modelContext.insert(sheet)
+
+        guard !trimmedURL.isEmpty else {
+            try? modelContext.save()
+            dismiss()
+            return
+        }
 
         do {
             let service = SheetSyncService(modelContext: modelContext)

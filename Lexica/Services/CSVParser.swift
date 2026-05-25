@@ -1,12 +1,29 @@
 import Foundation
 
 enum CSVParser {
-    static func parse(_ text: String) -> [[String]] {
+    static func parse(_ input: String) -> [[String]] {
+        // Normalize line endings. Critical: Swift's Character iteration treats CRLF
+        // as a single grapheme cluster, so the raw \r/\n switch cases never match
+        // when the source uses Windows-style line endings (as Google Sheets does).
+        var text = input
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        if text.first == "\u{FEFF}" {
+            text.removeFirst()
+        }
+
         var rows: [[String]] = []
         var field = ""
         var row: [String] = []
         var inQuotes = false
         var i = text.startIndex
+
+        func endRow() {
+            row.append(field)
+            rows.append(row)
+            row = []
+            field = ""
+        }
 
         while i < text.endIndex {
             let ch = text[i]
@@ -30,13 +47,8 @@ enum CSVParser {
                 case ",":
                     row.append(field)
                     field = ""
-                case "\r":
-                    break
                 case "\n":
-                    row.append(field)
-                    rows.append(row)
-                    row = []
-                    field = ""
+                    endRow()
                 default:
                     field.append(ch)
                 }
@@ -44,8 +56,7 @@ enum CSVParser {
             i = text.index(after: i)
         }
         if !field.isEmpty || !row.isEmpty {
-            row.append(field)
-            rows.append(row)
+            endRow()
         }
         return rows
     }

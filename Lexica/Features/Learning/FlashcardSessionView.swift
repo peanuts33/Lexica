@@ -58,6 +58,7 @@ struct FlashcardSessionView: View {
             SessionResultView(entries: $entries, mode: mode, path: $path)
         }
         .onAppear { buildBatch() }
+        .onChange(of: index) { _, _ in speakCurrent() }
         .sensoryFeedback(.selection, trigger: feedbackTrigger)
     }
 
@@ -144,6 +145,12 @@ struct FlashcardSessionView: View {
         entries = picked.map { SessionEntry(word: $0, statusBefore: $0.status) }
         index = 0
         isFlipped = false
+        speakCurrent()
+    }
+
+    private func speakCurrent() {
+        guard let entry = currentEntry else { return }
+        SpeechService.shared.speak(entry.word.english)
     }
 
     private func record(_ result: SessionResult) {
