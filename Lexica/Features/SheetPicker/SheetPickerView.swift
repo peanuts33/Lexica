@@ -1,0 +1,187 @@
+import SwiftUI
+import SwiftData
+
+struct SheetPickerView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Environment(SheetSelectionStore.self) private var selectionStore
+
+    @Query(sort: \WordSheet.createdAt, order: .forward) private var sheets: [WordSheet]
+
+    @State private var showAdd = false
+    @State private var renamingSheet: WordSheet?
+    @State private var renameText: String = ""
+    @State private var syncingIDs: Set<UUID> = []
+    @State private var syncError: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    selectionRow(label: "全シート",
+                                 detail: "\(totalWordCount) 語",
+                                 selected: selectionStore.selection == .all) {
+                        selectionStore.selection = .all
+                        dismiss()
+                    }
+                }
+
+                if !sheets.isEmpty {
+                    Section("シート") {
+                        ForEach(sheets) { sheet in
+                            sheetRow(sheet)
+                        }
+                    }
+                }
+
+                Section {
+                    Button {
+                        showAdd = true
+                    } label: {
+                        Label("シートを追加", systemImage: "plus.circle.fill")
+                            .foregroundStyle(Theme.accent)
+                    }
+                }
+
+                if let syncError {
+                    Section {
+                        Text(syncError)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle("シート")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完了") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showAdd) {
+                AddSheetView()
+            }
+            .alert("名前を変更", isPresented: Binding(
+                get: { renamingSheet != nil },
+                set: { if !$0 { renamingSheet = nil } }
+            )) {
+                TextField("シート名", text: $renameText)
+                Button("キャンセル", role: .cancel) { renamingSheet = nil }
+                Button("保存") {
+                    if let sheet = renamingSheet {
+                        let trimmed = renameText.trimmingCharacters(in: .whitespaces)
+                        if !trimmed.isEmpty { sheet.name = trimmed }
+                    }
+                    renamingSheet = nil
+                }
+            }
+        }
+    }
+
+    private var totalWordCount: Int {
+        sheets.reduce(0) { $0 + $1.words.count }
+    }
+
+    @ViewBuilder
+    private func selectionRow(label: String, detail: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label).foregroundStyle(.primary)
+                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func sheetRow(_ sheet: WordSheet) -> some View {
+        let isSelected = selectionStore.selection == .sheet(sheet.id)
+        let isSyncing = syncingIDs.contains(sheet.id)
+
+        HStack(spacing: 12) {
+            Button {
+                selectionStore.selection = .sheet(sheet.id)
+                dismiss()
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sheet.name).foregroundStyle(.primary)
+                    Text(detailString(sheet))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+
+            Spacer()
+
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .foregroundStyle(Theme.accent)
+            }
+
+            Menu {
+                Button {
+                    Task { await sync(sheet) }
+                } label: {
+                    Label("更新", systemImage: "arrow.clockwise")
+                }
+                Button {
+                    renameText = sheet.name
+                    renamingSheet = sheet
+                } label: {
+                    Label("名前を変更", systemImage: "pencil")
+                }
+                Button(role: .destructive) {
+                    delete(sheet)
+                } label: {
+                    Label("削除", systemImage: "trash")
+                }
+            } label: {
+                if isSyncing {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "ellipsis.circle")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func detailString(_ sheet: WordSheet) -> String {
+        let count = "\(sheet.words.count) 語"
+        if let last = sheet.lastSyncedAt {
+            let fmt = RelativeDateTimeFormatter()
+            fmt.locale = Locale(identifier: "ja_JP")
+            fmt.unitsStyle = .short
+            return "\(count) ・ 同期 \(fmt.localizedString(for: last, relativeTo: Date()))"
+        }
+        return count
+    }
+
+    @MainActor
+    private func sync(_ sheet: WordSheet) async {
+        syncError = nil
+        syncingIDs.insert(sheet.id)
+        defer { syncingIDs.remove(sheet.id) }
+        do {
+            let service = SheetSyncService(modelContext: modelContext)
+            _ = try await service.sync(sheet)
+        } catch {
+            syncError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func delete(_ sheet: WordSheet) {
+        if selectionStore.selection == .sheet(sheet.id) {
+            selectionStore.selection = .all
+        }
+        modelContext.delete(sheet)
+    }
+}
