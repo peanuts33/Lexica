@@ -11,7 +11,10 @@ struct SheetPickerView: View {
     @State private var showAdd = false
     @State private var renamingSheet: WordSheet?
     @State private var renameText: String = ""
+    @State private var resettingSheet: WordSheet?
+    @State private var deletingSheet: WordSheet?
     @State private var syncingIDs: Set<UUID> = []
+    @State private var isAddingBundled = false
     @State private var syncError: String?
     @State private var syncMessage: String?
 
@@ -41,6 +44,22 @@ struct SheetPickerView: View {
                     } label: {
                         Label("シートを追加", systemImage: "plus.circle.fill")
                             .foregroundStyle(Theme.accent)
+                    }
+
+                    if !hasBundledSheet {
+                        Button {
+                            Task { await addBundledSheet() }
+                        } label: {
+                            HStack {
+                                Label("「\(BundledWordList.name)」を追加", systemImage: "books.vertical.fill")
+                                    .foregroundStyle(Theme.accent)
+                                if isAddingBundled {
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            }
+                        }
+                        .disabled(isAddingBundled)
                     }
                 }
 
@@ -83,7 +102,32 @@ struct SheetPickerView: View {
                     renamingSheet = nil
                 }
             }
+            .alert("全削除して再取得しますか？", isPresented: Binding(
+                get: { resettingSheet != nil },
+                set: { if !$0 { resettingSheet = nil } }
+            ), presenting: resettingSheet) { sheet in
+                Button("キャンセル", role: .cancel) {}
+                Button("全削除して再取得", role: .destructive) {
+                    Task { await resetAndSync(sheet) }
+                }
+            } message: { sheet in
+                Text("「\(sheet.name)」の学習履歴と、アプリで追加した単語はすべて消えます。")
+            }
+            .alert("シートを削除しますか？", isPresented: Binding(
+                get: { deletingSheet != nil },
+                set: { if !$0 { deletingSheet = nil } }
+            ), presenting: deletingSheet) { sheet in
+                Button("キャンセル", role: .cancel) {}
+                Button("削除", role: .destructive) { delete(sheet) }
+            } message: { sheet in
+                Text("「\(sheet.name)」の単語 \(sheet.words.count) 語と学習履歴がすべて消えます。")
+            }
         }
+    }
+
+    private var hasBundledSheet: Bool {
+        guard let id = SharedDefaults.bundledSheetID else { return false }
+        return sheets.contains { $0.id == id }
     }
 
     private var totalWordCount: Int {
@@ -151,13 +195,13 @@ struct SheetPickerView: View {
                 Divider()
                 if sheet.csvURL != nil {
                     Button(role: .destructive) {
-                        Task { await resetAndSync(sheet) }
+                        resettingSheet = sheet
                     } label: {
                         Label("全削除して再取得", systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
                 Button(role: .destructive) {
-                    delete(sheet)
+                    deletingSheet = sheet
                 } label: {
                     Label("シートを削除", systemImage: "trash")
                 }
@@ -208,6 +252,22 @@ struct SheetPickerView: View {
             let service = SheetSyncService(modelContext: modelContext)
             let summary = try await service.resetAndSync(sheet)
             syncMessage = "「\(sheet.name)」をリセットして再取得しました(\(summary.total) 語)"
+        } catch {
+            syncError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func addBundledSheet() async {
+        syncError = nil
+        syncMessage = nil
+        isAddingBundled = true
+        defer { isAddingBundled = false }
+        // Let the spinner appear before the import occupies the main thread.
+        try? await Task.sleep(for: .milliseconds(50))
+        do {
+            let sheet = try SheetSyncService(modelContext: modelContext).addBundledSheet()
+            syncMessage = "「\(sheet.name)」を追加しました(\(sheet.words.count) 語)"
         } catch {
             syncError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }

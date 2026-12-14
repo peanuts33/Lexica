@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A7C1E0B25D3F4A6890B1C2D3 /* BasicWords.csv in Resources */ = {isa = PBXBuildFile; fileRef = A7C1E0B25D3F4A6890B1C2D4 /* BasicWords.csv */; };
 		00C3FE6A6BC7195A0570E615 /* WordSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DD81CF20DEC65E0AEACA97B /* WordSheet.swift */; };
 		026B08FEAF577BD80991D63D /* LearningTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35DC23B39FC0282CDC72B926 /* LearningTabView.swift */; };
 		02B033FAC39759923AF4F15A /* TranslationSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1908218109B990F904626DFC /* TranslationSupport.swift */; };
@@ -72,6 +73,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A7C1E0B25D3F4A6890B1C2D4 /* BasicWords.csv */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text; path = BasicWords.csv; sourceTree = "<group>"; };
 		06D54AEF4CF62F4E61561282 /* FlashcardView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FlashcardView.swift; sourceTree = "<group>"; };
 		0B0FCE12C6DB0110CEEA29DA /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		0BE44995FD57796BF3C8717F /* StatusBadge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StatusBadge.swift; sourceTree = "<group>"; };
@@ -128,6 +130,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		A7C1E0B25D3F4A6890B1C2D5 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				A7C1E0B25D3F4A6890B1C2D4 /* BasicWords.csv */,
+			);
+			name = Resources;
+			path = Resources;
+			sourceTree = "<group>";
+		};
 		0C342E4D062DF33811FBF700 /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -186,6 +197,7 @@
 				E8288127F1B90388D1D20C94 /* RootView.swift */,
 				1EF7D03801025D84355B1E60 /* Services */,
 				EE9F34FC68217450A26AE8B6 /* Shared */,
+				A7C1E0B25D3F4A6890B1C2D5 /* Resources */,
 				BD50965A8377F154F41C8C3C /* Theme */,
 			);
 			path = Lexica;
@@ -370,6 +382,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				63721EC5EAB39519A17B30D5 /* Assets.xcassets in Resources */,
+				A7C1E0B25D3F4A6890B1C2D3 /* BasicWords.csv in Resources */,
 				BA1A4311076D01AE08981CBF /* Preview Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

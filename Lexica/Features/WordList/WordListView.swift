@@ -48,18 +48,20 @@ struct WordListView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        // Evaluate once per render: filtering and sorting is costly with thousands of words.
+        let words = visibleWords
+        return VStack(spacing: 0) {
             topBar
                 .padding(.horizontal, Theme.Spacing.m)
                 .padding(.top, Theme.Spacing.s)
                 .padding(.bottom, Theme.Spacing.s)
 
-            if filteredWords.isEmpty {
+            if words.isEmpty {
                 emptyState
             } else {
                 ScrollView {
                     LazyVStack(spacing: 10) {
-                        ForEach(filteredWords) { word in
+                        ForEach(words) { word in
                             wordRow(word)
                         }
                     }
@@ -88,28 +90,29 @@ struct WordListView: View {
         }
     }
 
-    private var allWords: [Word] {
-        let words: [Word]
+    private var visibleWords: [Word] {
+        var words: [Word]
         switch selectionStore.selection {
         case .all:
             words = allSheets.flatMap { $0.words }
         case .sheet(let id):
             words = allSheets.first { $0.id == id }?.words ?? []
         }
+        if case .status(let s) = filter {
+            words = words.filter { $0.status == s }
+        }
         switch sortOrder {
         case .alphabetical:
-            return words.sorted { $0.english.lowercased() < $1.english.lowercased() }
+            // Read each model once up front; doing it inside the comparator is far slower.
+            return words
+                .map { (key: $0.english.lowercased(), word: $0) }
+                .sorted { $0.key < $1.key }
+                .map(\.word)
         case .newest:
-            return words.sorted { $0.createdAt > $1.createdAt }
-        }
-    }
-
-    private var filteredWords: [Word] {
-        switch filter {
-        case .all:
-            return allWords
-        case .status(let s):
-            return allWords.filter { $0.status == s }
+            return words
+                .map { (key: $0.createdAt, word: $0) }
+                .sorted { $0.key > $1.key }
+                .map(\.word)
         }
     }
 

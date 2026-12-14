@@ -59,12 +59,16 @@ private struct TranslationGateView: View {
             .frame(width: 0, height: 0)
             .onChange(of: request) { _, newValue in
                 guard newValue != nil else { return }
-                var fresh = TranslationSession.Configuration(
-                    source: Locale.Language(identifier: "en"),
-                    target: Locale.Language(identifier: "ja")
-                )
-                fresh.invalidate()
-                config = fresh
+                // Invalidate the existing configuration rather than building a new one:
+                // two fresh configurations compare equal, so the task wouldn't run again.
+                if config == nil {
+                    config = TranslationSession.Configuration(
+                        source: Locale.Language(identifier: "en"),
+                        target: Locale.Language(identifier: "ja")
+                    )
+                } else {
+                    config?.invalidate()
+                }
             }
             .translationTask(config) { session in
                 guard let current = request else { return }

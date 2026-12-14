@@ -33,6 +33,10 @@ xcodebuild -project Lexica.xcodeproj -scheme Lexica \
 4. 表示された URL（`https://docs.google.com/spreadsheets/d/e/.../pub?output=csv`）をコピー。
 5. アプリ画面上部の「**Lexica**」をタップしてシートピッカーを開き、「シートを追加」から名前と URL を入力。
 
+#### 内蔵の「基本単語」を使う
+
+シートピッカーの **「基本単語」を追加** で、アプリに同梱した約 6,500 語（`Lexica/Resources/BasicWords.csv`）のシートを作れます。通信は不要です。
+
 ### 2. 学習する
 
 - **学習** タブで、出題したい単語の状態を選択（未学習 / 苦手 / うろ覚え / ほぼ覚えた / 完璧 / ランダム）
@@ -90,6 +94,7 @@ Lexica/
 │   ├── Models/                          # SwiftData + 共有ヘルパー
 │   ├── Services/
 │   ├── Features/
+│   ├── Resources/                       # 内蔵単語リスト (CSV)
 │   ├── Theme/
 │   └── Assets.xcassets
 ├── LexicaShare/                         # Share Extension

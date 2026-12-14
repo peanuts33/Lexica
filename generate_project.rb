@@ -118,6 +118,9 @@ def add_app_path(group, path, target, shared_full_paths, ext_target)
       if shared_full_paths.include?(child)
         ext_target.add_file_references([ref])
       end
+    elsif rel.end_with?('.csv')
+      ref = group.new_file(child.relative_path_from(group.real_path))
+      target.add_resources([ref])
     elsif rel.end_with?('.entitlements')
       group.new_file(child.relative_path_from(group.real_path))
     end

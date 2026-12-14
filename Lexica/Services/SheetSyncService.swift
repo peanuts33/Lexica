@@ -68,6 +68,19 @@ enum SheetURLNormalizer {
     }
 }
 
+/// The word list that ships inside the app (Resources/BasicWords.csv).
+enum BundledWordList {
+    static let name = "基本単語"
+    static let resourceName = "BasicWords"
+}
+
+private struct SheetEntry: Hashable {
+    let english: String
+    let japanese: String
+
+    var key: String { english.lowercased() }
+}
+
 struct SyncSummary {
     let added: Int
     let updated: Int
@@ -83,6 +96,53 @@ final class SheetSyncService {
     }
 
     func sync(_ sheet: WordSheet) async throws -> SyncSummary {
+        let entries = try await fetchEntries(for: sheet)
+        let summary = apply(entries, to: sheet, existing: sheet.words)
+        try modelContext.save()
+        return summary
+    }
+
+    /// Replaces all words in a sheet with freshly fetched ones.
+    /// Use this to recover from a sheet that pulled garbage (e.g., HTML) on a previous attempt.
+    /// Nothing is deleted until the new contents have been fetched and parsed successfully.
+    func resetAndSync(_ sheet: WordSheet) async throws -> SyncSummary {
+        let entries = try await fetchEntries(for: sheet)
+        for word in Array(sheet.words) {
+            modelContext.delete(word)
+        }
+        sheet.words.removeAll()
+        let summary = apply(entries, to: sheet, existing: [])
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+        return summary
+    }
+
+    /// Creates a sheet from the word list that ships with the app. Needs no network.
+    func addBundledSheet() throws -> WordSheet {
+        guard let url = Bundle.main.url(forResource: BundledWordList.resourceName, withExtension: "csv"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            throw SyncError.decoding
+        }
+        let entries = try parseEntries(text)
+        let sheet = WordSheet(name: BundledWordList.name, csvURLString: "")
+        modelContext.insert(sheet)
+        _ = apply(entries, to: sheet, existing: [])
+        sheet.lastSyncedAt = nil
+        do {
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+        SharedDefaults.bundledSheetID = sheet.id
+        return sheet
+    }
+
+    private func fetchEntries(for sheet: WordSheet) async throws -> [SheetEntry] {
         let normalized = SheetURLNormalizer.normalize(sheet.csvURLString)
         if normalized != sheet.csvURLString {
             sheet.csvURLString = normalized
@@ -114,16 +174,20 @@ final class SheetSyncService {
             throw SyncError.notCSV
         }
 
+        return try parseEntries(text)
+    }
+
+    private func parseEntries(_ text: String) throws -> [SheetEntry] {
         let rows = CSVParser.parse(text)
         guard !rows.isEmpty else { throw SyncError.empty }
 
-        func toEntries(_ slice: ArraySlice<[String]>) -> [(english: String, japanese: String)] {
+        func toEntries(_ slice: ArraySlice<[String]>) -> [SheetEntry] {
             slice.compactMap { row in
                 guard !row.isEmpty else { return nil }
                 let en = row[0].trimmingCharacters(in: .whitespacesAndNewlines)
                 let ja = row.count >= 2 ? row[1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
                 guard !en.isEmpty else { return nil }
-                return (en, ja)
+                return SheetEntry(english: en, japanese: ja)
             }
         }
 
@@ -134,40 +198,49 @@ final class SheetSyncService {
         }
         guard !entries.isEmpty else { throw SyncError.empty }
 
-        let existingByKey = Dictionary(uniqueKeysWithValues: sheet.words.map { ($0.english.lowercased(), $0) })
+        return entries
+    }
 
-        var added = 0
-        var updated = 0
+    /// Merges entries into the sheet. The same English word may appear on several rows with
+    /// different meanings; each distinct row keeps its own `Word` and learning history.
+    private func apply(_ entries: [SheetEntry], to sheet: WordSheet, existing: [Word]) -> SyncSummary {
+        var unmatchedWords = Dictionary(
+            grouping: existing.sorted { $0.createdAt < $1.createdAt },
+            by: { $0.english.lowercased() }
+        )
 
+        // Pair up rows whose meaning is unchanged first, so that an edit to one row
+        // can't take over the word that belongs to another.
+        var seen: Set<SheetEntry> = []
+        var pending: [SheetEntry] = []
         for entry in entries {
-            let key = entry.english.lowercased()
-            if let existing = existingByKey[key] {
-                if existing.japanese != entry.japanese {
-                    existing.japanese = entry.japanese
-                    updated += 1
-                }
+            guard seen.insert(SheetEntry(english: entry.key, japanese: entry.japanese)).inserted else { continue }
+            if let index = unmatchedWords[entry.key]?.firstIndex(where: { $0.japanese == entry.japanese }) {
+                unmatchedWords[entry.key]?.remove(at: index)
             } else {
-                let word = Word(english: entry.english, japanese: entry.japanese, sheet: sheet)
-                modelContext.insert(word)
-                sheet.words.append(word)
-                added += 1
+                pending.append(entry)
             }
         }
 
-        sheet.lastSyncedAt = Date()
-        try modelContext.save()
+        var newWords: [Word] = []
+        var updated = 0
 
-        return SyncSummary(added: added, updated: updated, total: sheet.words.count)
-    }
-
-    /// Deletes all existing words from a sheet, then runs a fresh sync.
-    /// Use this to recover from a sheet that pulled garbage (e.g., HTML) on a previous attempt.
-    func resetAndSync(_ sheet: WordSheet) async throws -> SyncSummary {
-        for word in sheet.words {
-            modelContext.delete(word)
+        for entry in pending {
+            if let word = unmatchedWords[entry.key]?.first {
+                unmatchedWords[entry.key]?.removeFirst()
+                word.japanese = entry.japanese
+                updated += 1
+            } else {
+                let word = Word(english: entry.english, japanese: entry.japanese)
+                modelContext.insert(word)
+                newWords.append(word)
+            }
         }
-        sheet.words.removeAll()
-        try modelContext.save()
-        return try await sync(sheet)
+
+        // Attach in one go: appending one by one gets quadratically slower with thousands of words.
+        sheet.words.append(contentsOf: newWords)
+
+        sheet.lastSyncedAt = Date()
+        return SyncSummary(added: newWords.count, updated: updated, total: sheet.words.count)
     }
 }
