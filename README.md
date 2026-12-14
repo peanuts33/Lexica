@@ -42,6 +42,7 @@ xcodebuild -project Lexica.xcodeproj -scheme Lexica \
 - **学習** タブで、出題したい単語の状態を選択（未学習 / 苦手 / うろ覚え / ほぼ覚えた / 完璧 / ランダム）
 - 該当する単語からランダムに最大 10 問が出題される
 - カードをタップで意味を表示、`✓知ってる` / `✕知らない` で結果記録
+- 裏面には発音記号を表示し、強く読む母音字を色付きで示す。品詞で読みが変わる語（record など）は「名 / 動」の両方を表示
 - 10 問終わると結果画面が表示され、各単語の状態は手動で上書き可能
 - 「次の10問へ」で同じモードを継続
 
@@ -94,7 +95,7 @@ Lexica/
 │   ├── Models/                          # SwiftData + 共有ヘルパー
 │   ├── Services/
 │   ├── Features/
-│   ├── Resources/                       # 内蔵単語リスト (CSV)
+│   ├── Resources/                       # 内蔵単語リスト (CSV)、発音辞書
 │   ├── Theme/
 │   └── Assets.xcassets
 ├── LexicaShare/                         # Share Extension
@@ -116,3 +117,11 @@ GEM_HOME="/opt/homebrew/Cellar/cocoapods/1.16.2_1/libexec" \
 ```
 
 （Homebrew の cocoapods が入っていれば xcodeproj gem を自動利用）
+
+## 発音データについて
+
+アクセント表示には [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict)（米音）を使っています。
+
+- `Lexica/Resources/Pronunciations.txt`: CMU 辞書を単語順に並べ替え、基本単語のうち未収録の約 55 語を書き足したもの
+- `Lexica/Resources/PronunciationOverrides.tsv`: 基本単語のうち、品詞で読みが変わる語の意味ごとの読み
+- ライセンス: `Lexica/Resources/CMUDict-LICENSE.txt`（BSD 形式。Copyright (C) 1993-2015 Carnegie Mellon University）

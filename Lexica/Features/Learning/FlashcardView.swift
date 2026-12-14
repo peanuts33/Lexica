@@ -4,6 +4,8 @@ struct FlashcardView: View {
     let word: Word
     let isFlipped: Bool
 
+    @State private var pronunciation: PronunciationDisplay?
+
     var body: some View {
         ZStack {
             front
@@ -24,6 +26,14 @@ struct FlashcardView: View {
                 .strokeBorder(Theme.cardBorder, lineWidth: 1)
         )
         .animation(.spring(response: 0.55, dampingFraction: 0.85), value: isFlipped)
+        .task(id: word.id) {
+            pronunciation = nil
+            let english = word.english
+            let japanese = word.japanese
+            pronunciation = await Task.detached(priority: .userInitiated) {
+                PronunciationService.shared.display(english: english, japanese: japanese)
+            }.value
+        }
     }
 
     private var front: some View {
@@ -61,7 +71,7 @@ struct FlashcardView: View {
     private var back: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             HStack(alignment: .firstTextBaseline) {
-                Text(word.english)
+                headword
                     .font(.serifTitle(24))
                 Spacer()
                 Button {
@@ -73,16 +83,73 @@ struct FlashcardView: View {
                 .buttonStyle(.plain)
             }
 
+            if let pronunciation {
+                pronunciationRows(pronunciation)
+            }
+
             Divider().padding(.vertical, 4)
 
             Text(word.japanese)
                 .font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(.leading)
+                .minimumScaleFactor(0.5)
 
-            Spacer()
+            Spacer(minLength: 0)
         }
         .padding(Theme.Spacing.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: - 発音
+
+    /// 裏面の見出し。読みが1つなら、強く読む母音字を色付きで示す。
+    private var headword: Text {
+        if let variants = pronunciation?.variants, variants.count == 1, !variants[0].spelling.isEmpty {
+            return Self.highlighted(variants[0].spelling)
+        }
+        return Text(word.english)
+    }
+
+    @ViewBuilder
+    private func pronunciationRows(_ display: PronunciationDisplay) -> some View {
+        let showsSpelling = display.variants.count > 1
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(display.variants) { variant in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if !variant.label.isEmpty {
+                        Text(variant.label)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Theme.accentSoft))
+                    }
+                    if showsSpelling, !variant.spelling.isEmpty {
+                        Self.highlighted(variant.spelling)
+                            .font(.system(size: 17, weight: .medium, design: .serif))
+                    }
+                    Text(variant.ipa)
+                        .font(.system(size: 17))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private static func highlighted(_ segments: [PronunciationDisplay.Segment]) -> Text {
+        var text = AttributedString()
+        for segment in segments {
+            var part = AttributedString(segment.text)
+            if segment.stressed {
+                part.foregroundColor = Theme.accent
+                part.underlineStyle = .single
+            }
+            text.append(part)
+        }
+        return Text(text)
     }
 }
