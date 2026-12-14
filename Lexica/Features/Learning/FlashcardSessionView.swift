@@ -33,6 +33,9 @@ struct FlashcardSessionView: View {
 
             if let entry = currentEntry {
                 FlashcardView(word: entry.word, isFlipped: isFlipped)
+                    // 単語ごとに別のカードとして作り直す。同じカードを裏→表へ戻すと、
+                    // 戻る途中で次の単語の裏面（意味）が見えてしまうため。
+                    .id(entry.id)
                     .padding(.horizontal, Theme.Spacing.m)
                     .contentShape(Rectangle())
                     .onTapGesture {

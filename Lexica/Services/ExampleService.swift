@@ -30,15 +30,19 @@ final class ExampleService: @unchecked Sendable {
         lock.unlock()
     }
 
-    func example(english: String, japanese: String) -> ExampleSentence? {
+    /// 例文を読み込んでおく（2回目以降は何もしない）。
+    func preload() {
         lock.lock()
-        if !loaded {
-            if let url = Bundle.main.url(forResource: "Examples", withExtension: "tsv") {
-                loadLocked(url: url)
-            }
-            loaded = true
+        defer { lock.unlock() }
+        guard !loaded else { return }
+        if let url = Bundle.main.url(forResource: "Examples", withExtension: "tsv") {
+            loadLocked(url: url)
         }
-        lock.unlock()
+        loaded = true
+    }
+
+    func example(english: String, japanese: String) -> ExampleSentence? {
+        preload()
 
         let word = english.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let meaning = japanese.trimmingCharacters(in: .whitespacesAndNewlines)

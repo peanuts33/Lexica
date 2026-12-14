@@ -26,6 +26,13 @@ struct LearningTabView: View {
                 FlashcardSessionView(mode: mode, pool: availableWords, path: $path)
             }
         }
+        .task {
+            // 発音辞書と例文を先に読み込んでおき、最初のカードで表示が遅れないようにする。
+            await Task.detached(priority: .utility) {
+                PronunciationService.shared.preload()
+                ExampleService.shared.preload()
+            }.value
+        }
     }
 
     private var header: some View {

@@ -95,6 +95,11 @@ final class PronunciationService: @unchecked Sendable {
 
     // MARK: - Loading
 
+    /// 辞書を読み込んでおく（2回目以降は何もしない）。
+    func preload() {
+        ensureLoaded()
+    }
+
     private func ensureLoaded() {
         lock.lock()
         defer { lock.unlock() }
