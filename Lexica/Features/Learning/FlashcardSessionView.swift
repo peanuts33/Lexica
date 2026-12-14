@@ -38,6 +38,7 @@ struct FlashcardSessionView: View {
                     .onTapGesture {
                         withAnimation { isFlipped.toggle() }
                     }
+                    .layoutPriority(1)
             }
 
             Spacer()

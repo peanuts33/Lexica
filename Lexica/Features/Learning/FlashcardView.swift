@@ -5,6 +5,7 @@ struct FlashcardView: View {
     let isFlipped: Bool
 
     @State private var pronunciation: PronunciationDisplay?
+    @State private var example: ExampleSentence?
 
     var body: some View {
         ZStack {
@@ -16,7 +17,8 @@ struct FlashcardView: View {
         }
         .rotation3DEffect(.degrees(isFlipped ? 180 : 0), axis: (x: 0, y: 1, z: 0))
         .frame(maxWidth: .infinity)
-        .frame(height: 380)
+        // 例文が入るぶん、画面に余裕があれば縦に伸ばす。
+        .frame(minHeight: 340, maxHeight: 460)
         .background(
             RoundedRectangle(cornerRadius: Theme.Corner.card)
                 .fill(Theme.cardFill)
@@ -28,11 +30,15 @@ struct FlashcardView: View {
         .animation(.spring(response: 0.55, dampingFraction: 0.85), value: isFlipped)
         .task(id: word.id) {
             pronunciation = nil
+            example = nil
             let english = word.english
             let japanese = word.japanese
-            pronunciation = await Task.detached(priority: .userInitiated) {
-                PronunciationService.shared.display(english: english, japanese: japanese)
+            let loaded = await Task.detached(priority: .userInitiated) {
+                (PronunciationService.shared.display(english: english, japanese: japanese),
+                 ExampleService.shared.example(english: english, japanese: japanese))
             }.value
+            pronunciation = loaded.0
+            example = loaded.1
         }
     }
 
@@ -95,6 +101,12 @@ struct FlashcardView: View {
                 .multilineTextAlignment(.leading)
                 .minimumScaleFactor(0.5)
 
+            if let example {
+                exampleView(example)
+                    .padding(.top, Theme.Spacing.xs)
+                    .layoutPriority(1)
+            }
+
             Spacer(minLength: 0)
         }
         .padding(Theme.Spacing.m)
@@ -138,6 +150,31 @@ struct FlashcardView: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func exampleView(_ example: ExampleSentence) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(Self.emphasizingHeadword(word.english, in: example))
+                .font(.system(size: 17, design: .serif))
+                .foregroundStyle(.primary)
+            Text(example.japanese)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.leading)
+        .minimumScaleFactor(0.7)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    private static func emphasizingHeadword(_ headword: String, in example: ExampleSentence) -> AttributedString {
+        var text = AttributedString(example.english)
+        if let range = ExampleService.headwordRange(in: example, headword: headword),
+           let lower = AttributedString.Index(range.lowerBound, within: text),
+           let upper = AttributedString.Index(range.upperBound, within: text) {
+            text[lower..<upper].font = .system(size: 17, weight: .bold, design: .serif)
+        }
+        return text
     }
 
     private static func highlighted(_ segments: [PronunciationDisplay.Segment]) -> Text {
